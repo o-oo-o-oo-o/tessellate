@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { packShapes, visuallyMergeTinyShapes } from '../src/packer.js';
+import { packShapes, visuallyMergeTinyShapes, getNeighbors, assignColors } from '../src/packer.js';
 import { createConfig } from '../src/config.js';
 
 describe('packShapes', () => {
@@ -184,5 +184,77 @@ describe('visuallyMergeTinyShapes', () => {
     ];
     const result = visuallyMergeTinyShapes([...shapes], 400);
     expect(result[0].color).toBe('blue'); // unmodified
+  });
+});
+
+describe('getNeighbors', () => {
+  it('identifies touching neighbors', () => {
+    const shape = { x: 10, y: 10, width: 10, height: 10 };
+    const allShapes = [
+      shape,
+      { id: 1, x: 20, y: 10, width: 10, height: 10 }, // touches right edge
+      { id: 2, x: 10, y: 20, width: 10, height: 10 }, // touches bottom edge
+      { id: 3, x: 0, y: 10, width: 10, height: 10 },  // touches left edge
+      { id: 4, x: 10, y: 0, width: 10, height: 10 },  // touches top edge
+      { id: 5, x: 30, y: 30, width: 10, height: 10 }  // disconnected
+    ];
+    const neighbors = getNeighbors(shape, allShapes);
+    expect(neighbors).toHaveLength(4);
+    expect(neighbors.map(n => n.id).sort()).toEqual([1, 2, 3, 4]);
+  });
+});
+
+describe('assignColors', () => {
+  it('assigns colors to all shapes based on weights', () => {
+    // A linear row of shapes
+    const shapes = [
+      { x: 0, y: 0, width: 10, height: 10 },
+      { x: 10, y: 0, width: 10, height: 10 },
+      { x: 20, y: 0, width: 10, height: 10 }
+    ];
+    const colors = ['red', 'blue', 'green'];
+    const weights = [1, 1, 1];
+    // predictable mock RNG: 0.1->red, 0.5->blue, 0.9->green
+    let idx = 0;
+    const rng = () => [0.1, 0.5, 0.9][idx++];
+    
+    assignColors(shapes, colors, weights, rng);
+    
+    expect(shapes[0].color).toBe('red');
+    // second shape gets rng=0.5. Its neighbor is 'red'. 
+    // red weight goes down to 0.1.
+    // Normalized weights: red=0.1/2.1, blue=1/2.1, green=1/2.1. 
+    // rng=0.5 -> 0.5 * 2.1 = 1.05. This crosses blue.
+    expect(shapes[1].color).toBe('blue');
+    expect(shapes[2].color).toBe('green');
+  });
+
+  it('reduces probability of choosing a neighbor color', () => {
+    const shapes = [
+      { x: 0, y: 0, width: 10, height: 10, color: 'red' }, // predefined neighbor
+      { x: 10, y: 0, width: 10, height: 10 } // target
+    ];
+    const colors = ['red', 'blue'];
+    const weights = [1, 1]; // 50/50 normally
+    
+    // We run this many times with uniform RNG and count how many times 'red' is chosen.
+    // 'red' should be penalized to weight 0.1, so it should be chosen ~9% of the time (0.1 / 1.1)
+    let redCount = 0;
+    const iters = 1000;
+    let r = 0;
+    const rng = () => { r = (r + 0.618) % 1; return r; }; // simple quasi-random
+    
+    for (let i = 0; i < iters; i++) {
+      shapes[1].color = undefined; // reset
+      assignColors(shapes, colors, weights, rng);
+      if (shapes[1].color === 'red') {
+        redCount++;
+      }
+    }
+    
+    const redRatio = redCount / iters;
+    // 0.1 / 1.1 = 0.0909
+    expect(redRatio).toBeLessThan(0.15);
+    expect(redRatio).toBeGreaterThan(0.04);
   });
 });

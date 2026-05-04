@@ -9,7 +9,7 @@
 import { createRng } from './random.js';
 import { createGrid, claimCells, getUnclaimedCells } from './grid.js';
 import { chooseShapeType, growRectShape, growQuarterCircleShape } from './shapes.js';
-import { sampleColor } from './color.js';
+import { sampleColor, normalizeWeights } from './color.js';
 
 /**
  * Packs shapes into the canvas area defined by config.
@@ -56,7 +56,6 @@ export function packShapes(config) {
         y: arc.row * config.cellSize,
         width: arc.width * config.cellSize,
         height: arc.height * config.cellSize,
-        color: sampleColor(rng, config.colors, config.colorWeights),
         rotation: arc.rotation,
       });
 
@@ -68,7 +67,6 @@ export function packShapes(config) {
           y: fill.row * config.cellSize,
           width: fill.width * config.cellSize,
           height: fill.height * config.cellSize,
-          color: sampleColor(rng, config.colors, config.colorWeights),
           rotation: fill.rotation,
         });
       }
@@ -87,10 +85,12 @@ export function packShapes(config) {
         y: rect.row * config.cellSize,
         width: rect.width * config.cellSize,
         height: rect.height * config.cellSize,
-        color: sampleColor(rng, config.colors, config.colorWeights),
       });
     }
   }
+
+  // Second pass: dynamically assign colors to reduce same-color neighbor probability
+  assignColors(shapes, config.colors, config.colorWeights, rng);
 
   // Post-processing: visually merge tiny shapes with neighbors
   const processedShapes = visuallyMergeTinyShapes(shapes, config.minArea, rng);
@@ -114,16 +114,7 @@ export function visuallyMergeTinyShapes(shapes, minAreaPx, rng = Math.random) {
     const area = shape.width * shape.height;
     if (area < minAreaPx) {
       // Find neighbors
-      const neighbors = shapes.filter(other => {
-        if (other === shape) return false;
-        
-        // Bounding box collision detection to find touching shapes.
-        // Shapes touch if they overlap or are exactly adjacent on edges.
-        const touchesX = shape.x <= other.x + other.width && shape.x + shape.width >= other.x;
-        const touchesY = shape.y <= other.y + other.height && shape.y + shape.height >= other.y;
-        
-        return touchesX && touchesY;
-      });
+      const neighbors = getNeighbors(shape, shapes);
 
       if (neighbors.length > 0) {
         // Pick a random neighbor to match colors with
@@ -136,6 +127,57 @@ export function visuallyMergeTinyShapes(shapes, minAreaPx, rng = Math.random) {
   }
 
   return shapes;
+}
+
+/**
+ * Assigns colors to all shapes, applying a penalty weight to colors
+ * already used by neighboring shapes.
+ *
+ * @param {object[]} shapes 
+ * @param {string[]} colors 
+ * @param {number[]} baseWeights 
+ * @param {() => number} [rng] 
+ */
+export function assignColors(shapes, colors, baseWeights, rng = Math.random) {
+  for (const shape of shapes) {
+    if (shape.color) continue; // Skip if already colored (useful for tests or pinned colors)
+
+    const neighbors = getNeighbors(shape, shapes);
+    const neighborColors = neighbors.map(n => n.color).filter(Boolean); // only shapes with assigned colors
+
+    // Create temporary weights, penalizing neighbor colors by 90%
+    let adjustedWeights = [...baseWeights];
+    for (const color of neighborColors) {
+      const idx = colors.indexOf(color);
+      if (idx !== -1) {
+        adjustedWeights[idx] *= 0.1; 
+      }
+    }
+
+    // Normalize weights since we mutated them
+    adjustedWeights = normalizeWeights(adjustedWeights);
+
+    shape.color = sampleColor(rng, colors, adjustedWeights);
+  }
+}
+
+/**
+ * Returns an array of shapes that physically touch the target shape.
+ * 
+ * @param {object} shape 
+ * @param {object[]} allShapes 
+ * @returns {object[]}
+ */
+export function getNeighbors(shape, allShapes) {
+  return allShapes.filter(other => {
+    if (other === shape) return false;
+    
+    // Bounding box collision detection. Touch includes overlapping or exactly adjacent.
+    const touchesX = shape.x <= other.x + other.width && shape.x + shape.width >= other.x;
+    const touchesY = shape.y <= other.y + other.height && shape.y + shape.height >= other.y;
+    
+    return touchesX && touchesY;
+  });
 }
 
 /**
