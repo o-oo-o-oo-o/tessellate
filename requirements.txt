@@ -1,0 +1,19 @@
+i want a javascript/html single page app that does the following
+
+given the following parameters:
+
+- height/width of a rectangle
+- list of colors to use
+- average shape size
+- shape size standard deviation
+- color probability distribution
+
+- draw a rectangle with the given height/width
+- randomly fill it in with shapes - use rectangles and quarter-circles
+- randomly fill each shape in with a color
+
+use the porobability parameters (average shape size, shape size standard deviation, color probability distribution) to tune the generation.
+
+context for all of this is i want to design a curtain for my window using different patches of fabric in different shapes and colors.
+
+first draft a plan for implementing this app.

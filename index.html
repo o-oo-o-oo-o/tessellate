@@ -1,0 +1,482 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Design patchwork curtains with randomly generated patterns using rectangles and quarter-circles in custom colors.">
+  <title>Tessellate — Curtain Pattern Generator</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    :root {
+      --bg-primary: #0f0f13;
+      --bg-secondary: #1a1a24;
+      --bg-glass: rgba(30, 30, 45, 0.7);
+      --border-glass: rgba(255, 255, 255, 0.08);
+      --text-primary: #e8e8f0;
+      --text-secondary: #9090a8;
+      --text-muted: #606078;
+      --accent: #7c6cf0;
+      --accent-hover: #9486f7;
+      --accent-glow: rgba(124, 108, 240, 0.3);
+      --danger: #f06c6c;
+      --success: #6cf0a8;
+      --radius-sm: 6px;
+      --radius-md: 10px;
+      --radius-lg: 16px;
+      --shadow-lg: 0 8px 32px rgba(0, 0, 0, 0.4);
+      --transition: 200ms ease;
+    }
+
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background: var(--bg-primary);
+      color: var(--text-primary);
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    /* ---- Layout ---- */
+    .app {
+      display: flex;
+      min-height: 100vh;
+    }
+
+    .sidebar {
+      width: 320px;
+      min-width: 320px;
+      background: var(--bg-glass);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      border-right: 1px solid var(--border-glass);
+      padding: 28px 20px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+    }
+
+    .logo {
+      font-size: 22px;
+      font-weight: 700;
+      letter-spacing: -0.5px;
+      background: linear-gradient(135deg, var(--accent), #f06cc0);
+      -webkit-background-clip: text;
+      background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    .logo-sub {
+      font-size: 12px;
+      color: var(--text-muted);
+      font-weight: 400;
+      margin-top: 2px;
+    }
+
+    .canvas-area {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 40px;
+      gap: 16px;
+      background:
+        radial-gradient(ellipse at 20% 50%, rgba(124, 108, 240, 0.04) 0%, transparent 60%),
+        radial-gradient(ellipse at 80% 50%, rgba(240, 108, 192, 0.03) 0%, transparent 60%),
+        var(--bg-primary);
+    }
+
+    #pattern-canvas {
+      border-radius: var(--radius-md);
+      box-shadow: var(--shadow-lg), 0 0 60px rgba(124, 108, 240, 0.08);
+      transition: box-shadow var(--transition);
+    }
+
+    #stats {
+      font-size: 13px;
+      color: var(--text-muted);
+      font-weight: 400;
+    }
+
+    #error-msg {
+      display: none;
+      background: rgba(240, 108, 108, 0.12);
+      color: var(--danger);
+      padding: 10px 14px;
+      border-radius: var(--radius-sm);
+      font-size: 13px;
+      border: 1px solid rgba(240, 108, 108, 0.2);
+    }
+
+    /* ---- Controls ---- */
+    .section {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .section-title {
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 1.2px;
+      color: var(--text-muted);
+    }
+
+    .field {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .field label {
+      font-size: 13px;
+      color: var(--text-secondary);
+      font-weight: 400;
+      white-space: nowrap;
+    }
+
+    .field-value {
+      font-size: 12px;
+      color: var(--text-muted);
+      min-width: 42px;
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+    }
+
+    input[type="number"],
+    input[type="text"] {
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid var(--border-glass);
+      border-radius: var(--radius-sm);
+      color: var(--text-primary);
+      font-family: inherit;
+      font-size: 13px;
+      padding: 7px 10px;
+      width: 90px;
+      transition: border-color var(--transition);
+      outline: none;
+    }
+
+    input[type="number"]:focus,
+    input[type="text"]:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 2px var(--accent-glow);
+    }
+
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      flex: 1;
+      height: 4px;
+      background: rgba(255, 255, 255, 0.1);
+      border-radius: 2px;
+      outline: none;
+      cursor: pointer;
+    }
+
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: var(--accent);
+      box-shadow: 0 0 8px var(--accent-glow);
+      cursor: pointer;
+      transition: transform var(--transition);
+    }
+
+    input[type="range"]::-webkit-slider-thumb:hover {
+      transform: scale(1.2);
+    }
+
+    input[type="color"] {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 36px;
+      height: 32px;
+      border: 2px solid var(--border-glass);
+      border-radius: var(--radius-sm);
+      cursor: pointer;
+      padding: 2px;
+      background: transparent;
+    }
+
+    input[type="color"]::-webkit-color-swatch-wrapper {
+      padding: 0;
+    }
+
+    input[type="color"]::-webkit-color-swatch {
+      border: none;
+      border-radius: 3px;
+    }
+
+    /* ---- Color List ---- */
+    .color-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 4px 0;
+    }
+
+    .color-row .color-weight {
+      width: 60px;
+    }
+
+    .remove-color-btn {
+      background: none;
+      border: none;
+      color: var(--text-muted);
+      font-size: 14px;
+      cursor: pointer;
+      padding: 4px 6px;
+      border-radius: var(--radius-sm);
+      transition: color var(--transition), background var(--transition);
+    }
+
+    .remove-color-btn:hover {
+      color: var(--danger);
+      background: rgba(240, 108, 108, 0.1);
+    }
+
+    /* ---- Buttons ---- */
+    .btn-row {
+      display: flex;
+      gap: 8px;
+    }
+
+    .btn {
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 500;
+      border: none;
+      border-radius: var(--radius-sm);
+      padding: 10px 16px;
+      cursor: pointer;
+      transition: all var(--transition);
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      color: white;
+      flex: 1;
+      justify-content: center;
+    }
+
+    .btn-primary:hover {
+      background: var(--accent-hover);
+      box-shadow: 0 4px 16px var(--accent-glow);
+      transform: translateY(-1px);
+    }
+
+    .btn-primary:active {
+      transform: translateY(0);
+    }
+
+    .btn-secondary {
+      background: rgba(255, 255, 255, 0.06);
+      color: var(--text-secondary);
+      border: 1px solid var(--border-glass);
+    }
+
+    .btn-secondary:hover {
+      background: rgba(255, 255, 255, 0.1);
+      color: var(--text-primary);
+    }
+
+    .btn-ghost {
+      background: none;
+      color: var(--accent);
+      padding: 6px 0;
+      font-size: 12px;
+    }
+
+    .btn-ghost:hover {
+      color: var(--accent-hover);
+    }
+
+    .seed-row {
+      display: flex;
+      gap: 6px;
+    }
+
+    .seed-row input {
+      flex: 1;
+    }
+
+    .seed-row .btn {
+      padding: 7px 10px;
+      font-size: 14px;
+    }
+
+    .divider {
+      height: 1px;
+      background: var(--border-glass);
+    }
+
+    /* ---- Responsive ---- */
+    @media (max-width: 768px) {
+      .app {
+        flex-direction: column;
+      }
+      .sidebar {
+        width: 100%;
+        min-width: unset;
+        border-right: none;
+        border-bottom: 1px solid var(--border-glass);
+        max-height: 50vh;
+      }
+      .canvas-area {
+        padding: 20px;
+      }
+      #pattern-canvas {
+        max-width: 100%;
+        height: auto;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <!-- Sidebar Controls -->
+    <aside class="sidebar">
+      <div>
+        <div class="logo">Tessellate</div>
+        <div class="logo-sub">Curtain Pattern Generator</div>
+      </div>
+
+      <div id="error-msg"></div>
+
+      <!-- Canvas Size -->
+      <div class="section">
+        <div class="section-title">Canvas Size</div>
+        <div class="field">
+          <label for="input-width">Width</label>
+          <input type="number" id="input-width" value="800" min="50" max="3000" step="10">
+        </div>
+        <div class="field">
+          <label for="input-height">Height</label>
+          <input type="number" id="input-height" value="600" min="50" max="3000" step="10">
+        </div>
+        <div class="field">
+          <label for="input-cell-size">Grid Cell</label>
+          <input type="number" id="input-cell-size" value="15" min="5" max="50" step="1">
+        </div>
+      </div>
+
+      <div class="divider"></div>
+
+      <!-- Shape Parameters -->
+      <div class="section">
+        <div class="section-title">Shape Parameters</div>
+        <div class="field">
+          <label for="input-avg-size">Avg Size</label>
+          <input type="range" id="input-avg-size" min="15" max="200" value="60">
+          <span class="field-value" id="avg-size-display">60px</span>
+        </div>
+        <div class="field">
+          <label for="input-std-dev">Std Dev</label>
+          <input type="range" id="input-std-dev" min="0" max="100" value="20">
+          <span class="field-value" id="std-dev-display">20px</span>
+        </div>
+        <div class="field">
+          <label for="input-qc-ratio">Quarter ◔</label>
+          <input type="range" id="input-qc-ratio" min="0" max="100" value="30">
+          <span class="field-value" id="qc-ratio-display">30%</span>
+        </div>
+      </div>
+
+      <div class="divider"></div>
+
+      <!-- Colors -->
+      <div class="section">
+        <div class="section-title">Colors & Weights</div>
+        <div id="color-list">
+          <div class="color-row">
+            <input type="color" class="color-picker" value="#E63946">
+            <input type="number" class="color-weight" value="1" min="0" step="0.1">
+            <button class="remove-color-btn" title="Remove color">✕</button>
+          </div>
+          <div class="color-row">
+            <input type="color" class="color-picker" value="#457B9D">
+            <input type="number" class="color-weight" value="1" min="0" step="0.1">
+            <button class="remove-color-btn" title="Remove color">✕</button>
+          </div>
+          <div class="color-row">
+            <input type="color" class="color-picker" value="#F1FAEE">
+            <input type="number" class="color-weight" value="1" min="0" step="0.1">
+            <button class="remove-color-btn" title="Remove color">✕</button>
+          </div>
+          <div class="color-row">
+            <input type="color" class="color-picker" value="#A8DADC">
+            <input type="number" class="color-weight" value="1" min="0" step="0.1">
+            <button class="remove-color-btn" title="Remove color">✕</button>
+          </div>
+          <div class="color-row">
+            <input type="color" class="color-picker" value="#1D3557">
+            <input type="number" class="color-weight" value="1" min="0" step="0.1">
+            <button class="remove-color-btn" title="Remove color">✕</button>
+          </div>
+        </div>
+        <button class="btn btn-ghost" id="add-color-btn">+ Add Color</button>
+      </div>
+
+      <div class="divider"></div>
+
+      <!-- Seams -->
+      <div class="section">
+        <div class="section-title">Seams</div>
+        <div class="field">
+          <label for="input-seam-width">Width</label>
+          <input type="number" id="input-seam-width" value="1.5" min="0" max="5" step="0.5">
+        </div>
+        <div class="field">
+          <label for="input-seam-color">Color</label>
+          <input type="color" id="input-seam-color" value="#333333">
+        </div>
+      </div>
+
+      <div class="divider"></div>
+
+      <!-- Seed -->
+      <div class="section">
+        <div class="section-title">Random Seed</div>
+        <div class="seed-row">
+          <input type="text" id="input-seed" value="tessellate-default" placeholder="Enter seed...">
+          <button class="btn btn-secondary" id="random-seed-btn" title="Randomize seed">🎲</button>
+        </div>
+      </div>
+
+      <!-- Actions -->
+      <div class="btn-row">
+        <button class="btn btn-primary" id="generate-btn">⟳ Generate</button>
+        <button class="btn btn-secondary" id="export-btn">↓ Export</button>
+      </div>
+    </aside>
+
+    <!-- Canvas Preview -->
+    <main class="canvas-area">
+      <canvas id="pattern-canvas" width="800" height="600"></canvas>
+      <div id="stats"></div>
+    </main>
+  </div>
+
+  <script type="module">
+    import { initUI } from './src/ui.js';
+    initUI();
+  </script>
+</body>
+</html>
