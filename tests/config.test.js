@@ -14,6 +14,8 @@ describe('DEFAULTS', () => {
     expect(DEFAULTS).toHaveProperty('seed');
     expect(DEFAULTS).toHaveProperty('seamColor');
     expect(DEFAULTS).toHaveProperty('seamWidth');
+    expect(DEFAULTS).toHaveProperty('minArea');
+    expect(DEFAULTS).toHaveProperty('minSquareness');
   });
 });
 
@@ -49,6 +51,17 @@ describe('createConfig', () => {
   it('converts shapeSizeStdDev from px to cells', () => {
     const config = createConfig({ shapeSizeStdDev: 30, cellSize: 15 });
     expect(config.shapeSizeStdDevCells).toBe(2);
+  });
+
+  it('converts minArea from px² to cells', () => {
+    const config = createConfig({ minArea: 900, cellSize: 15 });
+    // 900px² / (15px * 15px) = 4 cells
+    expect(config.minAreaCells).toBe(4);
+  });
+
+  it('passes through minSquareness unchanged', () => {
+    const config = createConfig({ minSquareness: 0.6 });
+    expect(config.minSquareness).toBe(0.6);
   });
 });
 
@@ -101,5 +114,20 @@ describe('validateConfig', () => {
     expect(() =>
       validateConfig({ ...createConfig({}), avgShapeSize: -1 })
     ).toThrow(/avgShapeSize/i);
+  });
+
+  it('rejects negative minArea', () => {
+    expect(() =>
+      validateConfig({ ...createConfig({}), minArea: -100 })
+    ).toThrow(/minArea/i);
+  });
+
+  it('rejects minSquareness outside [0, 1]', () => {
+    expect(() =>
+      validateConfig({ ...createConfig({}), minSquareness: 1.5 })
+    ).toThrow(/minSquareness/i);
+    expect(() =>
+      validateConfig({ ...createConfig({}), minSquareness: -0.1 })
+    ).toThrow(/minSquareness/i);
   });
 });

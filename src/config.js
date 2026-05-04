@@ -18,6 +18,8 @@ export const DEFAULTS = {
   seed: 'tessellate-default',
   seamColor: '#333333',
   seamWidth: 1.5,
+  minArea: 0,            // in px² (converted to cells internally), 0 = no constraint
+  minSquareness: 0,        // 0 = any aspect ratio, 1 = perfect square
 };
 
 /**
@@ -36,6 +38,7 @@ export function createConfig(overrides) {
   // Compute cell-based sizes
   merged.avgShapeSizeCells = Math.max(1, Math.round(merged.avgShapeSize / merged.cellSize));
   merged.shapeSizeStdDevCells = Math.max(0, merged.shapeSizeStdDev / merged.cellSize);
+  merged.minAreaCells = Math.max(0, Math.round(merged.minArea / (merged.cellSize * merged.cellSize)));
 
   return merged;
 }
@@ -67,5 +70,11 @@ export function validateConfig(config) {
   }
   if (config.quarterCircleRatio < 0 || config.quarterCircleRatio > 1) {
     throw new Error('quarterCircleRatio must be between 0 and 1');
+  }
+  if (config.minArea < 0) {
+    throw new Error('minArea must be non-negative');
+  }
+  if (config.minSquareness < 0 || config.minSquareness > 1) {
+    throw new Error('minSquareness must be between 0 and 1');
   }
 }

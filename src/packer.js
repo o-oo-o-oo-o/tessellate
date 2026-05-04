@@ -42,7 +42,8 @@ export function packShapes(config) {
     if (shapeType === 'quarter-circle') {
       const result = growQuarterCircleShape(
         grid, col, row, rng,
-        config.avgShapeSizeCells, config.shapeSizeStdDevCells
+        config.avgShapeSizeCells, config.shapeSizeStdDevCells,
+        config.minAreaCells
       );
 
       const arc = result.arc;
@@ -74,7 +75,8 @@ export function packShapes(config) {
     } else {
       const rect = growRectShape(
         grid, col, row, rng,
-        config.avgShapeSizeCells, config.shapeSizeStdDevCells
+        config.avgShapeSizeCells, config.shapeSizeStdDevCells,
+        config.minAreaCells, config.minSquareness
       );
 
       grid = claimCells(grid, rect.col, rect.row, rect.width, rect.height);
@@ -87,6 +89,49 @@ export function packShapes(config) {
         height: rect.height * config.cellSize,
         color: sampleColor(rng, config.colors, config.colorWeights),
       });
+    }
+  }
+
+  // Post-processing: visually merge tiny shapes with neighbors
+  const processedShapes = visuallyMergeTinyShapes(shapes, config.minArea, rng);
+
+  return processedShapes;
+}
+
+/**
+ * Identifies shapes with area less than minAreaPx and changes their
+ * color to match a touching neighbor. This visually hides the tiny shape.
+ *
+ * @param {object[]} shapes
+ * @param {number} minAreaPx
+ * @param {() => number} [rng]
+ * @returns {object[]} Mutated shapes array
+ */
+export function visuallyMergeTinyShapes(shapes, minAreaPx, rng = Math.random) {
+  if (minAreaPx <= 0) return shapes;
+
+  for (const shape of shapes) {
+    const area = shape.width * shape.height;
+    if (area < minAreaPx) {
+      // Find neighbors
+      const neighbors = shapes.filter(other => {
+        if (other === shape) return false;
+        
+        // Bounding box collision detection to find touching shapes.
+        // Shapes touch if they overlap or are exactly adjacent on edges.
+        const touchesX = shape.x <= other.x + other.width && shape.x + shape.width >= other.x;
+        const touchesY = shape.y <= other.y + other.height && shape.y + shape.height >= other.y;
+        
+        return touchesX && touchesY;
+      });
+
+      if (neighbors.length > 0) {
+        // Pick a random neighbor to match colors with
+        const idx = Math.floor(rng() * neighbors.length);
+        const neighbor = neighbors[idx];
+        shape.originalColor = shape.color; // track for debugging/tests
+        shape.color = neighbor.color;
+      }
     }
   }
 

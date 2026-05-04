@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { packShapes } from '../src/packer.js';
+import { packShapes, visuallyMergeTinyShapes } from '../src/packer.js';
 import { createConfig } from '../src/config.js';
 
 describe('packShapes', () => {
@@ -130,5 +130,59 @@ describe('packShapes', () => {
     expect(shapes).toHaveLength(1);
     expect(shapes[0].width).toBe(15);
     expect(shapes[0].height).toBe(15);
+  });
+});
+
+describe('visuallyMergeTinyShapes', () => {
+  it('does nothing if no shapes are smaller than minArea', () => {
+    const shapes = [
+      { type: 'rect', x: 0, y: 0, width: 30, height: 30, color: 'red' },
+      { type: 'rect', x: 30, y: 0, width: 30, height: 30, color: 'blue' }
+    ];
+    // Min area 400 means 30x30=900 is safe
+    const result = visuallyMergeTinyShapes([...shapes], 400);
+    expect(result).toEqual(shapes);
+  });
+
+  it('changes the color of a tiny shape to match a touching neighbor', () => {
+    // 15x15 is 225 area. Min area is 400.
+    const shapes = [
+      { type: 'rect', x: 0, y: 0, width: 30, height: 30, color: 'red' },
+      { type: 'rect', x: 30, y: 0, width: 15, height: 15, color: 'blue' } // touches red on the left
+    ];
+    const result = visuallyMergeTinyShapes([...shapes], 400);
+    expect(result[1].color).toBe('red');
+    expect(result[1].originalColor).toBe('blue'); // tracks for debugging
+  });
+
+  it('correctly identifies touching neighbors in all directions', () => {
+    const targetColor = 'green';
+    const shapes = [
+      { type: 'rect', x: 15, y: 15, width: 15, height: 15, color: 'blue' }, // tiny, center
+      { type: 'rect', x: 15, y: 0, width: 15, height: 15, color: targetColor }, // top
+    ];
+    let result = visuallyMergeTinyShapes(JSON.parse(JSON.stringify(shapes)), 400);
+    expect(result[0].color).toBe(targetColor);
+
+    shapes[1] = { type: 'rect', x: 15, y: 30, width: 15, height: 15, color: targetColor }; // bottom
+    result = visuallyMergeTinyShapes(JSON.parse(JSON.stringify(shapes)), 400);
+    expect(result[0].color).toBe(targetColor);
+
+    shapes[1] = { type: 'rect', x: 0, y: 15, width: 15, height: 15, color: targetColor }; // left
+    result = visuallyMergeTinyShapes(JSON.parse(JSON.stringify(shapes)), 400);
+    expect(result[0].color).toBe(targetColor);
+
+    shapes[1] = { type: 'rect', x: 30, y: 15, width: 15, height: 15, color: targetColor }; // right
+    result = visuallyMergeTinyShapes(JSON.parse(JSON.stringify(shapes)), 400);
+    expect(result[0].color).toBe(targetColor);
+  });
+
+  it('ignores shapes that do not physically touch', () => {
+    const shapes = [
+      { type: 'rect', x: 0, y: 0, width: 15, height: 15, color: 'blue' }, // tiny, top-left
+      { type: 'rect', x: 30, y: 30, width: 30, height: 30, color: 'red' } // far away
+    ];
+    const result = visuallyMergeTinyShapes([...shapes], 400);
+    expect(result[0].color).toBe('blue'); // unmodified
   });
 });
